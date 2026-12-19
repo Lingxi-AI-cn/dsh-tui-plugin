@@ -4,6 +4,11 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      promote_latest:
+        description: "Promote an already published and audited release tag to latest"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -11,6 +16,7 @@ permissions:
 
 jobs:
   publish:
+    if: ${{ github.event_name == 'push' || !inputs.promote_latest }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -28,3 +34,26 @@ jobs:
       - run: pnpm run verify:clean-room
       - run: pnpm run pack:release
       - run: node scripts/publish-release.mjs --publish --provenance --tag next
+
+  promote-latest:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.promote_latest && github.ref_type == 'tag' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org/
+      - run: npm install --global npm@11
+      - name: Verify published package family and promote the entry package
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node -p 'require("./package.json").version')"
+          [[ "${GITHUB_REF_NAME}" == "v${version}" ]]
+          registry="https://registry.npmjs.org/"
+          for package in dsh-tui dsh-tui-runtime dsh-llm-openai-codex dsh-session-export dsh-plugin-hub dsh-plugin-hub-local dsh-profile-plugin-manager; do
+            name="@lingxi-ai-cn/${package}"
+            [[ "$(npm view "${name}@next" version --registry="${registry}" --prefer-online)" == "${version}" ]]
+          done
+          npm dist-tag add "@lingxi-ai-cn/dsh-tui@${version}" latest --registry="${registry}"

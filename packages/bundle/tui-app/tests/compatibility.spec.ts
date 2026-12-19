@@ -9,14 +9,14 @@ import {
 } from '../src/compatibility.ts'
 
 const manifest = {
-  version: '0.1.15-rc.1',
+  version: '0.1.16-rc.4',
   peerDependencies: {
-    '@deepseek-ai/dsh-app-boot': '0.2.2-rc.1',
-    '@deepseek-ai/dsh-session': '0.2.2-rc.1',
+    '@deepseek-ai/dsh-app-boot': '0.3.0-rc.4',
+    '@deepseek-ai/dsh-session': '0.3.0-rc.4',
   },
 }
 
-function host(name: string, version = '0.2.2-rc.1'): TuiHostPackageResolution {
+function host(name: string, version = '0.3.0-rc.4'): TuiHostPackageResolution {
   return { name, version, manifestPath: join('/official/node_modules', name, 'package.json') }
 }
 
@@ -38,15 +38,15 @@ describe('post-install TUI Host compatibility', () => {
       host('@deepseek-ai/dsh-session'),
     ], '/dsh-home/profiles/tui')).toMatchObject({
       compatibility: 'compatible',
-      dshVersion: '0.2.2-rc.1',
-      supportedDshVersion: '0.2.2-rc.1',
-      tuiVersion: '0.1.15-rc.1',
+      dshVersion: '0.3.0-rc.4',
+      supportedDshVersion: '0.3.0-rc.4',
+      tuiVersion: '0.1.16-rc.4',
       profile: 'tui',
       nodeVersion: process.versions.node,
       platform: process.platform,
       architecture: process.arch,
       agentPresetIds: ['standard', 'ptc', 'minimal', 'cordis'],
-      recoveryCommand: 'dsh plugin --profile tui add --save-exact @lingxi-ai-cn/dsh-tui@0.1.15-rc.1',
+      recoveryCommand: 'dsh plugin --profile tui add --save-exact @lingxi-ai-cn/dsh-tui@0.1.16-rc.4',
     })
   })
 
@@ -58,7 +58,7 @@ describe('post-install TUI Host compatibility', () => {
     expect(() => validateTuiHostCompatibility(manifest, [
       host('@deepseek-ai/dsh-app-boot', '0.1.0-rc.7'),
       host('@deepseek-ai/dsh-session'),
-    ], '/dsh-home/profiles/tui')).toThrow('dsh plugin --profile tui add --save-exact @lingxi-ai-cn/dsh-tui@0.1.15-rc.1')
+    ], '/dsh-home/profiles/tui')).toThrow('dsh plugin --profile tui add --save-exact @lingxi-ai-cn/dsh-tui@0.1.16-rc.4')
   })
 
   it('rejects a Host peer materialized inside the active profile', () => {
@@ -66,7 +66,7 @@ describe('post-install TUI Host compatibility', () => {
       host('@deepseek-ai/dsh-app-boot'),
       {
         name: '@deepseek-ai/dsh-session',
-        version: '0.2.2-rc.1',
+        version: '0.3.0-rc.4',
         manifestPath: '/dsh-home/profiles/tui/node_modules/@deepseek-ai/dsh-session/package.json',
       },
     ], '/dsh-home/profiles/tui')).toThrow('resolves from the TUI profile')
@@ -74,7 +74,7 @@ describe('post-install TUI Host compatibility', () => {
 
   it('allows workspace protocols only in the source checkout', () => {
     expect(validateTuiHostCompatibility({
-      version: '0.1.15-rc.1',
+      version: '0.1.16-rc.4',
       peerDependencies: {
         '@deepseek-ai/dsh-app-boot': 'workspace:*',
         '@earendil-works/pi-ai': '^1.3.0',
@@ -87,9 +87,9 @@ describe('post-install TUI Host compatibility', () => {
 
   it('pins a transitive Host library to the official registry installation', () => {
     const registryManifest = {
-      version: '0.1.15-rc.1',
+      version: '0.1.16-rc.4',
       peerDependencies: {
-        '@deepseek-ai/dsh-app-boot': '0.2.2-rc.1',
+        '@deepseek-ai/dsh-app-boot': '0.3.0-rc.4',
         '@earendil-works/pi-ai': '^1.3.0',
       },
     }

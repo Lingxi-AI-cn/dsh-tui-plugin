@@ -39,7 +39,7 @@ function header(id: string, parentSession?: SessionId): SessionHeader {
     cwd: '/workspace',
     isSeeded: false,
     delegationDepth: parentSession === undefined ? 0 : 1,
-    ...parentSession === undefined ? {} : { parentSession },
+    ...parentSession === undefined ? {} : { parentSession, origin: 'subagent' as const },
   }
 }
 

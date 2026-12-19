@@ -20,8 +20,8 @@ const entries = Object.fromEntries(files(packageRoot).sort().map((path) => {
 }))
 const manifest = `${JSON.stringify({
   format: 1,
-  release: '0.1.15-rc.1',
-  compatibleDeepSeekHarness: '0.2.2-rc.1',
+  release: '0.1.16-rc.4',
+  compatibleDeepSeekHarness: '0.3.0-rc.4',
   files: entries,
 }, null, 2)}\n`
 

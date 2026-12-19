@@ -2,10 +2,10 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import AgentRegistry, { type Agent } from '@deepseek-ai/dsh-agent'
+import type { Agent } from '@deepseek-ai/dsh-agent'
 import { createToolResultMessage, ToolCallId, type UserMessage } from '@deepseek-ai/dsh-llm'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
-import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import { SessionId, type Session, type SessionEvent } from '@deepseek-ai/dsh-session'
+import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 import UserQuestionService from '@deepseek-ai/dsh-user-questions'
 import { askTuiQuestion } from '../src/questions.ts'
 import { InteractionStore } from '../src/store.ts'
@@ -24,7 +24,7 @@ afterEach(async () => {
   vi.useRealTimers()
 })
 
-function root(ctx: Context, session = Session.create(SessionId('native-question'))): Agent {
+function root(ctx: Context, session: Session): Agent {
   const pending: UserMessage[] = []
   return {
     id: session.id, session, options: {}, ctx, status: 'idle',
@@ -38,17 +38,27 @@ function root(ctx: Context, session = Session.create(SessionId('native-question'
   }
 }
 
+async function sessionFixture(ctx: Context, id: string, seed?: readonly SessionEvent[], parentSession?: SessionId): Promise<Session> {
+  const data = await ctx.sessionData.create(
+    SessionId(id), parentSession === undefined ? {} : { parentSession, origin: 'subagent', delegationDepth: 1 },
+    seed === undefined ? {} : { seed },
+  )
+  return ctx.sessions.prepare(data, { mode: 'create' })
+}
+
 async function setup() {
   vi.useFakeTimers()
   const ctx = new Context()
   contexts.push(ctx)
-  await ctx.plugin(AgentRegistry)
-  await ctx.plugin(SessionProjectionRegistry)
+  await mountAgentLoopTestDependencies(ctx)
   await ctx.plugin(UserQuestionService)
   const store = new InteractionStore()
   stores.push(store)
-  const agent = root(ctx)
-  const detach = ctx.agents.enter(agent, undefined)
+  const agent = root(ctx, await sessionFixture(ctx, 'native-question'))
+  const detachSession = ctx.sessions.enter(agent.session)
+  ctx.sessions.announce(agent.session)
+  const detachAgent = ctx.agents.enter(agent)
+  const detach = () => { detachAgent(); detachSession() }
   ctx.on('user-questions/request', request => askTuiQuestion(ctx.userQuestions, store, request))
   return { ctx, store, agent, detach }
 }
@@ -146,17 +156,20 @@ describe('official timed owner with the native answerer', () => {
   it('reconstructs continued questions, queues once, and settles only on admission', async () => {
     const { ctx, agent, detach } = await setup()
     recordPending(agent.session)
-    const resumed = root(ctx, Session.create(agent.id, [...agent.session.snapshotEvents()]))
+    const history = agent.session.snapshotEvents()
     detach()
-    ctx.agents.enter(resumed, undefined)
-    expect(ctx.sessionProjections.snapshot(resumed.session).values.userQuestions?.active).toMatchObject([{ callId, state: 'continued' }])
+    const resumed = root(ctx, await sessionFixture(ctx, agent.id, history))
+    ctx.sessions.enter(resumed.session)
+    ctx.sessions.announce(resumed.session)
+    ctx.agents.enter(resumed)
+    expect(ctx.sessionProjections.getProjections(resumed.session, ['userQuestions']).values.userQuestions?.active).toMatchObject([{ callId, state: 'continued' }])
     expect(ctx.userQuestions.answer(resumed, callId, answer)).toBe(true)
     expect(() => ctx.userQuestions.answer(resumed, callId, answer)).toThrow(/already queued/)
-    expect(ctx.sessionProjections.snapshot(resumed.session).values.userQuestions?.active).toHaveLength(1)
+    expect(ctx.sessionProjections.getProjections(resumed.session, ['userQuestions']).values.userQuestions?.active).toHaveLength(1)
     const reply = resumed.inbox.nextStep[0]
     if (reply === undefined) throw new Error('expected owner reply')
     resumed.session.append('user/message', reply, { surfaceOp: 'append' })
-    expect(ctx.sessionProjections.snapshot(resumed.session).values.userQuestions).toMatchObject({
+    expect(ctx.sessionProjections.getProjections(resumed.session, ['userQuestions']).values.userQuestions).toMatchObject({
       active: [], settled: [{ callId, answers: answer.answers }],
     })
     expect(ctx.userQuestions.answer(resumed, callId, answer)).toBe(false)
@@ -185,9 +198,9 @@ describe('official timed owner with the native answerer', () => {
 
   it('rejects stale and delegated roots before opening a native panel', async () => {
     const { ctx, store, agent } = await setup()
-    await expect(ctx.userQuestions.askTimed({ agent: root(ctx), questions }, callId, 1_000)).rejects.toMatchObject({ code: 'CALLER_NOT_LIVE' })
-    const child = root(ctx, Session.create(SessionId('native-child')))
-    ctx.agents.enter(child, agent)
+    await expect(ctx.userQuestions.askTimed({ agent: root(ctx, await sessionFixture(ctx, 'not-live')), questions }, callId, 1_000)).rejects.toMatchObject({ code: 'CALLER_NOT_LIVE' })
+    const child = root(ctx, await sessionFixture(ctx, 'native-child', undefined, agent.id))
+    ctx.agents.enter(child)
     await expect(ctx.userQuestions.askTimed({ agent: child, questions }, callId, 1_000)).rejects.toMatchObject({ code: 'DELEGATED_CALLER' })
     expect(store.getSnapshot()).toBeUndefined()
   })

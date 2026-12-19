@@ -37,14 +37,20 @@ declare module '@deepseek-ai/dsh-session-projection/types' {
 /** Empty or non-text prompt versions retain the previous admission, including series consolidation. */
 function foldLegacySource(state: TuiLegacySourcePrompt, event: SessionEvent): TuiLegacySourcePrompt {
   if (event.type !== 'system/message') return state
-  const { content } = event.data.message
-  const [block] = content
-  if (content.length !== 1 || block?.type !== 'text' || block.text === '') return state
-  const start = block.text.indexOf(LEGACY_SOURCE.prefix)
-  const end = start < 0 ? -1 : block.text.indexOf(LEGACY_SOURCE.suffix, start + LEGACY_SOURCE.prefix.length)
-  const paragraph = end < 0 ? null : block.text.slice(start, end + LEGACY_SOURCE.suffix.length)
-  const source = paragraph?.includes('\n') ? null : paragraph
-  return source === state.source ? state : { source }
+  for (const block of event.data.message.content) {
+    if (block.type !== 'text') continue
+    const start = block.text.indexOf(LEGACY_SOURCE.prefix)
+    const end = start < 0 ? -1 : block.text.indexOf(LEGACY_SOURCE.suffix, start + LEGACY_SOURCE.prefix.length)
+    if (end < 0) continue
+    const paragraph = block.text.slice(start, end + LEGACY_SOURCE.suffix.length)
+    if (!paragraph.includes('\n')) return paragraph === state.source ? state : { source: paragraph }
+  }
+  // rc.4 can log updates to unrelated sections as separate system messages.
+  // Only the current canonical paragraph retires a previously admitted value.
+  if (event.data.message.content.some(block => block.type === 'text' && block.text.includes(SOURCE_PROMPT))) {
+    return ADMITS_NOTHING
+  }
+  return state
 }
 
 /**

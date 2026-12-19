@@ -2,11 +2,11 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import {
-  foldSurface,
   type SessionEvent,
   type SessionHeader,
   type SessionId,
 } from '@deepseek-ai/dsh-session'
+import { foldSurface } from '@deepseek-ai/dsh-session-store'
 import type { SessionPersistence } from '@deepseek-ai/dsh-session-persistence'
 import type { SessionLineageNode, SessionQueryEngine } from '@deepseek-ai/dsh-session-query'
 import { extractSessionEventText } from '@deepseek-ai/dsh-session-query'

@@ -31,17 +31,15 @@ import {
   assembleContextFor,
   installModelSelection,
   modelSelectionProjectionDefinition,
-  NativeToolExecutor,
+  maskSideQuestionTools,
   JobId,
   MessageId,
   resolveSessionForkAnchor,
   resolveSessionPreset,
-  queueHostSubagentPrompt,
   sessionUsesLegacyCodePreset,
   SESSION_FORMAT_VERSION,
-  Session,
   SessionId,
-  SessionLogOffset,
+  SessionSeq,
   TuiHostCommandCatalog,
   z,
   type Agent,
@@ -67,7 +65,6 @@ import {
   type PermissionSelect,
   type SessionPreviewLine,
   type SessionEvent,
-  type SessionProjectionCache,
   type SessionRecord,
   type SessionStatsProjection,
   type SubagentDescendantListEntry,
@@ -416,7 +413,8 @@ type PrepareTuiAgentRequest =
     kind: 'rewind'
     cwd: string
     selection: ModelSelection
-    seed: readonly SessionEvent[]
+    sourceSessionId: SessionId
+    at: ReturnType<typeof SessionSeq>
     preset: string
   }
 
@@ -1139,26 +1137,30 @@ class TuiController {
         setup,
         ...signal === undefined ? {} : { signal },
       })
+    } else if (request.kind === 'rewind') {
+      if (resolvedPreset === undefined) throw new Error('TUI rewind has no resolved Agent preset')
+      using observation = await this.ctx.sessionQuery.observeSession(request.sourceSessionId, signal === undefined ? {} : { signal })
+      const data = await observation.data.fork(SessionId(`session-${randomUUID()}`), {
+        at: request.at,
+        meta: { cwd: request.cwd, agentPreset: resolvedPreset.id },
+      })
+      handle = await agents.createFromData(data, {
+        mode: 'create',
+        agentOptions: defaultSelection,
+        setup,
+        ...signal === undefined ? {} : { signal },
+      })
     } else {
       if (resolvedPreset === undefined) throw new Error('TUI Agent creation has no resolved Agent preset')
       handle = await agents.create(withAgentCreateSource({
         sessionId: SessionId(`session-${randomUUID()}`),
         meta: request.kind === 'startup'
           ? { cwd: process.cwd(), agentPreset: resolvedPreset.id }
-          : request.kind === 'fresh'
-            ? { cwd: request.cwd, agentPreset: resolvedPreset.id }
-            : {
-              cwd: request.cwd,
-              agentPreset: resolvedPreset.id,
-              isSeeded: true,
-            },
-        ...request.kind === 'rewind'
-          ? { seed: request.seed, inheritedEventCount: SessionLogOffset(request.seed.length) }
-          : {},
+          : { cwd: request.cwd, agentPreset: resolvedPreset.id },
         agentOptions: defaultSelection,
         setup,
         ...signal === undefined ? {} : { signal },
-      }, request.kind === 'fresh' ? request.source : request.kind === 'rewind' ? 'rewind' : 'startup'))
+      }, request.kind === 'fresh' ? request.source : 'startup'))
     }
     if (mountedPreset === undefined) {
       await handle.dispose().catch(() => undefined)
@@ -1203,7 +1205,9 @@ class TuiController {
   private refreshAgentDerivedState(agent: Agent): void {
     this.refreshPermission(agent)
     const projections = this.ctx.get('sessionProjections')
-    const snapshot = projections?.snapshot(agent.session)
+    const snapshot = projections?.getProjections(agent.session, [
+      'contextPressure', 'tokenUsage', 'contextBreakdown', 'sessionStats', 'userQuestions', 'goal', 'plan',
+    ])
     const values = snapshot?.values
     this.contextPressure.set(values?.contextPressure)
     this.tokenUsage.set(values?.tokenUsage)
@@ -1716,7 +1720,7 @@ class TuiController {
       owners.push(child)
       let timing: TuiWorkAgentSnapshot['timing']
       if (projections !== undefined) {
-        try { timing = projections.snapshot(child.session).values.subagentTiming }
+        try { timing = projections.getProjections(child.session, ['subagentTiming']).values.subagentTiming }
         catch {
           // A damaged projection degrades only elapsed time; catalog identity and Agent status remain authoritative.
         }
@@ -2368,7 +2372,7 @@ class TuiController {
   private executeMcp(invocation: CommandInvocation): CommandResult {
     if (invocation.rawInput.trim() !== '') return { kind: 'error', text: tuiMessage(this.locale, 'mcp.usage') }
     if (invocation.agent !== this.handle?.agent) return { kind: 'error', text: tuiMessage(this.locale, 'system.session.changed') }
-    const names = this.ctx.tools.schemas(invocation.agent).map(schema => schema.name)
+    const names = this.ctx.tools.getAll(invocation.agent).map(tool => tool.name)
     return { kind: 'success', text: tuiMcpStatusLines(names, this.locale).join('\n') }
   }
 
@@ -2876,8 +2880,7 @@ class TuiController {
     }
     const subagents = this.ctx.get('subagents')
     if (subagents === undefined) return { kind: 'error', text: tuiMessage(this.locale, 'btw.unavailable') }
-    const provider = subagents.list().find(candidate => candidate === 'fork')
-      ?? subagents.list().find(candidate => candidate === 'spawn')
+    const provider = ['fork', 'spawn'].find(name => subagents.getProvider(name)?.continuable === true)
     if (provider === undefined) return { kind: 'error', text: tuiMessage(this.locale, 'btw.unavailable') }
     const selection = this.selection?.current() ?? this.modelSelection.getSnapshot()
     const childId = SessionId(randomUUID())
@@ -2886,7 +2889,7 @@ class TuiController {
       : 'Answer only the user\'s side question. Use no tools, create no follow-up work, and give a concise standalone answer.'
     const disposeSetup = this.ctx.on('agent/created', ({ agent }) => {
       if (agent.id !== childId) return
-      agent.ctx.tools.setExecutor(new NativeToolExecutor(agent.ctx))
+      maskSideQuestionTools(agent.ctx)
       agent.ctx.tools.restrict({ allow: [] })
       agent.ctx.tools.guard(() => persona)
       // Restrictions retain child-owned tools such as its delegation entrypoint.
@@ -2907,11 +2910,9 @@ class TuiController {
         label: tuiMessage(this.locale, 'btw.label'),
         signal: invocation.signal,
         delivery: 'caller',
-        request: {
-          parent: invocation.agent,
-          prompt: [{ type: 'text', text: question }],
-          ...selection === undefined ? {} : { agentOptions: selection },
-        },
+        parent: invocation.agent,
+        prompt: [{ type: 'text', text: question }],
+        ...selection === undefined ? {} : { agentOptions: selection },
       })
     } finally {
       disposeSetup()
@@ -3161,7 +3162,7 @@ class TuiController {
     const agent = invocation.agent
     if (!this.ownsAgent(agent)) return { kind: 'error', text: tuiMessage(this.locale, 'system.session.changed') }
     const read = (): UserQuestionProjectionView =>
-      this.ctx.get('sessionProjections')?.snapshot(agent.session).values.userQuestions ?? EMPTY_TUI_QUESTIONS
+      this.ctx.get('sessionProjections')?.getProjections(agent.session, ['userQuestions']).values.userQuestions ?? EMPTY_TUI_QUESTIONS
     const view = read()
     const rows = [
       ...view.active.map(item => ({
@@ -3698,7 +3699,7 @@ class TuiController {
       rewindingSeq: current.eventSeq,
     })
     const completion = this.rewindAgent(
-      agent, sourceEvents, cwd, selectedModel, preset, anchor.seedLength, controller.signal,
+      agent, sourceId, cwd, selectedModel, preset, anchor.seedLength, controller.signal,
     ).catch((error: unknown) => {
       if (controller.signal.aborted || this.isClosing()) return
       const latest = this.rewindDialog.getSnapshot()
@@ -3720,7 +3721,7 @@ class TuiController {
 
   private async rewindAgent(
     oldAgent: Agent,
-    sourceEvents: readonly SessionEvent[],
+    sourceSessionId: SessionId,
     cwd: string,
     selectedModel: ModelSelection,
     preset: string,
@@ -3730,12 +3731,12 @@ class TuiController {
     if (!this.ownsAgent(oldAgent)) throw new Error('the active TUI Session changed')
     const initialStatus = this.agentStatus(oldAgent)
     if (initialStatus !== 'idle') throw new Error(`current Agent is ${initialStatus}`)
-    const seed = sourceEvents.slice(0, seedLength)
     const prepared = await this.prepareAgent({
       kind: 'rewind',
       cwd,
       selection: selectedModel,
-      seed,
+      sourceSessionId,
+      at: SessionSeq(seedLength - 1),
       preset,
     }, signal)
     const workspace = await hostWorkspaceRegistry(this.ctx).resolveByPath(cwd)
@@ -4328,25 +4329,22 @@ class TuiController {
       titles.rename(live, title)
       await this.ctx.sessions.flush(live)
     } else {
-      const persistence = this.ctx.get('sessionPersistence')
-      if (persistence === undefined) throw new Error('Session persistence is unavailable')
-      const handle = await persistence.open(id, 'write')
+      const sessionData = this.ctx.get('sessionData')
+      if (sessionData === undefined) throw new Error('Session data provider is unavailable')
+      const data = await sessionData.open(id, { mode: 'write' })
       try {
-        const loaded = await handle.read()
-        const session = Session.fromRestore(id, loaded.events, handle.header, handle.inheritedEventCount, loaded.eventState)
+        const session = this.ctx.sessions.prepare(data, { mode: 'restore' })
+        await data.flush()
         const detach = this.ctx.sessions.enter(session)
         try {
           this.ctx.sessions.announce(session)
-          const before = session.seq
           titles.rename(session, title)
-          // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
-          await handle.append(session.snapshotEvents(before))
-          await handle.flush()
+          await data.flush()
         } finally {
           detach()
         }
       } finally {
-        await handle.close()
+        await data.close()
       }
     }
     await this.refreshSessionManager(agent)
@@ -4643,70 +4641,18 @@ class TuiController {
     records: readonly SessionRecord[],
     signal: AbortSignal,
   ): Promise<Array<{ title?: string; failure?: unknown }>> {
-    const cache = this.ctx.get('sessionProjectionCache')
-    if (cache === undefined) {
-      const results = await this.ctx.sessionQuery.readTitleSnapshots(
-        records.map(record => record.header.id),
-        signal,
-      )
-      const byId = new Map(results.map(result => [result.sessionId, result]))
-      return records.map((record) => {
-        const result = byId.get(record.header.id)
-        if (result === undefined) return { failure: new Error(`missing title result for ${record.header.id}`) }
-        if (result.status === 'rejected') return { failure: result.reason }
-        const title = result.value.title?.title
-        return title === undefined ? {} : { title }
-      })
-    }
-    return this.resolveProjectedTitles(cache, records, signal)
-  }
-
-  private async resolveProjectedTitles(
-    cache: SessionProjectionCache,
-    records: readonly SessionRecord[],
-    signal: AbortSignal,
-  ): Promise<Array<{ title?: string; failure?: unknown }>> {
-    const resolutions = new Array<{ title?: string; failure?: unknown }>(records.length)
-    let cursor = 0
-    const worker = async (): Promise<void> => {
-      for (;;) {
-        signal.throwIfAborted()
-        const index = cursor
-        if (index >= records.length) return
-        cursor += 1
-        const record = records[index] as SessionRecord
-        try {
-          const title = await this.projectedResumeTitle(cache, record, signal)
-          resolutions[index] = typeof title === 'string' ? { title } : {}
-        } catch (failure: unknown) {
-          if (signal.aborted) signal.throwIfAborted()
-          resolutions[index] = { failure }
-        }
-      }
-    }
-    const concurrency = Math.min(this.config.resumeScanConcurrency ?? 4, records.length)
-    await Promise.all(Array.from({ length: concurrency }, () => worker()))
-    signal.throwIfAborted()
-    return resolutions
-  }
-
-  private async projectedResumeTitle(
-    cache: SessionProjectionCache,
-    record: SessionRecord,
-    signal: AbortSignal,
-  ): Promise<string | null | undefined> {
-    const live = this.ctx.sessions.get(record.header.id)
-    if (live !== undefined) return this.ctx.get('sessionProjections')?.snapshot(live).values.title
-    const cached = record.header.isSeeded
-      ? undefined
-      : cache.cachedSnapshot(record.header, ['title'])
-    if (cached !== undefined && 'title' in cached.values) return cached.values.title
-    const observation = await this.ctx.sessionQuery.observeSession(record.header.id, { signal })
-    try {
-      return observation.projections?.values.title
-    } finally {
-      observation[Symbol.dispose]()
-    }
+    const results = await this.ctx.sessionQuery.readTitleSnapshots(
+      records.map(record => record.header.id),
+      signal,
+    )
+    const byId = new Map(results.map(result => [result.sessionId, result]))
+    return records.map((record) => {
+      const result = byId.get(record.header.id)
+      if (result === undefined) return { failure: new Error(`missing title result for ${record.header.id}`) }
+      if (result.status === 'rejected') return { failure: result.reason }
+      const title = result.value.title?.title
+      return title === undefined ? {} : { title }
+    })
   }
 
   private async activateResume(
@@ -5379,7 +5325,7 @@ class TuiController {
       kind: 'input', sessionId: view.agent.session.id, text, mode: 'followup', attachmentCount: composerAttachments.length,
     })
     if (inputDecision.outcome === 'deny') throw new Error(inputDecision.reason ?? 'A TUI extension denied this input.')
-    let imageBlocks: readonly { type: 'image'; attachment: ImageAttachmentRef }[] = []
+    let imageBlocks: readonly ({ readonly type: 'image' } & EncodedImageAttachment)[] = []
     if (composerAttachments.length > 0 || text.includes('dsh-session:')) {
       const preflight = new AbortController()
       const completion = (async () => {
@@ -5389,7 +5335,8 @@ class TuiController {
         if (composerAttachments.length === 0) return []
         this.assertImageAttachmentLimits(composerAttachments)
         await this.assertImageCapableRoute(view.agent, preflight.signal)
-        return composerAttachments.map(item => ({ type: 'image' as const, attachment: item.ref }))
+        const encoded = await this.encodeImageAttachments(composerAttachments, preflight.signal)
+        return encoded.map(item => ({ type: 'image' as const, ...item }))
       })()
       const operation = { controller: preflight, completion }
       this.activeCommand = operation
@@ -5400,14 +5347,12 @@ class TuiController {
       }
     }
     const controller = new AbortController()
-    const completion = queueHostSubagentPrompt(
-      this.ctx.subagents,
-      parent,
-      view.agent.id,
-      [{ type: 'text', text }, ...imageBlocks],
-      { kind: 'user' },
-      controller.signal,
-    )
+    const completion = this.ctx.subagents.prompt({
+      childSessionId: view.agent.id,
+      requestId: randomUUID() as Parameters<Context['subagents']['prompt']>[0]['requestId'],
+      delivery: 'queue',
+      content: [{ type: 'text', text }, ...imageBlocks],
+    }, controller.signal)
     const operation = { controller, completion }
     this.activeCommand = operation
     try {

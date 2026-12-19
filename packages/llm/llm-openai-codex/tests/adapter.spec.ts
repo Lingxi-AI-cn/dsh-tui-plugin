@@ -179,7 +179,7 @@ describe('OpenAICodexAdapter', () => {
       mediaType: 'image/png' as const, bytes: 2 * 1024 * 1024, width: 4096, height: 4096,
     }
     expect(adapter.imageRequestTarget('lingxi-openai-codex', 'gpt-5.6-terra', image)).toEqual({
-      width: 2048, height: 2048, maxBytes: 1024 * 1024,
+      width: 2000, height: 2000, imageTargetBytes: 768 * 1024, maxImageBytes: 768 * 1024,
     })
     expect(() => adapter.imageRequestTarget('openai-codex', 'gpt-5.6-terra', image))
       .toThrow('Codex adapter does not own provider')
@@ -248,7 +248,7 @@ describe('OpenAICodexAdapter', () => {
     for (const [model] of transport.mock.calls) expect(model).toMatchObject({ provider: 'openai-codex', id: 'gpt-account' })
     await expect(adapter.listModels('openai-codex')).rejects.toMatchObject({ code: 'NO_ADAPTER' })
     await expect(adapter.prepareCall('openai-codex', 'gpt-account')).rejects.toMatchObject({ code: 'NO_ADAPTER' })
-    await expect(adapter.logout('openai-codex')).rejects.toMatchObject({ code: 'AUTH_UNSUPPORTED' })
+    await expect(adapter.logout('openai-codex')).rejects.toMatchObject({ code: 'UNSUPPORTED_OPTION' })
     expect(await credentials.read('openai-codex')).toBeDefined()
   })
 
@@ -268,9 +268,9 @@ describe('OpenAICodexAdapter', () => {
     })
     await expect(legacyHost.authentication?.('deepseek-official')).resolves.toEqual({ configured: true, methods: [] })
     await expect(legacyHost.login?.('deepseek-official', 'oauth', undefined as never)).rejects.toMatchObject({
-      code: 'AUTH_UNSUPPORTED',
+      code: 'UNSUPPORTED_OPTION',
     })
-    await expect(legacyHost.logout?.('deepseek-official')).rejects.toMatchObject({ code: 'AUTH_UNSUPPORTED' })
+    await expect(legacyHost.logout?.('deepseek-official')).rejects.toMatchObject({ code: 'UNSUPPORTED_OPTION' })
     dispose?.()
     expect(legacyHost).toEqual({})
 

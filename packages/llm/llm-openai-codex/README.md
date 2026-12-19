@@ -22,7 +22,7 @@ Provider-owned ChatGPT OAuth and dynamic account model discovery for the `lingxi
 
 ## Configuration
 
-This adapter targets official DSH `0.2.2-rc.1` and follows the official provider's pi-ai `^1.3.0` peer range. `DynamicCodexProvider` forwards the already-converted `TranscriptContext` to the underlying provider so replay normalization stays with the official pi-ai adapter; its dynamic catalog changes no transcript data.
+This adapter targets official DSH `0.3.0-rc.4` and follows the official provider's pi-ai `^1.3.0` peer range. `DynamicCodexProvider` forwards the already-converted `TranscriptContext` to the underlying provider so replay normalization stays with the official pi-ai adapter; its dynamic catalog changes no transcript data.
 
 ```yaml
 - id: llm-openai-codex

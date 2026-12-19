@@ -3235,10 +3235,10 @@ describe('TUI background work', () => {
         },
       ]]),
       remoteRuns: [{
-        info: { runId: SubagentRunId('remote-1'), provider: 'acp', id: SessionId('remote'), local: false },
+        info: { runId: SubagentRunId('remote-1'), provider: 'acp', id: SessionId('remote'), parentSessionId: rootId, local: false },
         observedAt: 1_500,
         outcome: {
-          runId: SubagentRunId('remote-1'), provider: 'acp', id: SessionId('remote'), local: false,
+          runId: SubagentRunId('remote-1'), provider: 'acp', id: SessionId('remote'), parentSessionId: rootId, local: false,
           stopReason: 'error',
         },
         finishedAt: 3_000,
@@ -3316,7 +3316,7 @@ describe('TUI background work', () => {
     expect(cold.summary).toEqual({ running: 0, queued: 0, failed: 0, total: 1 })
 
     const run = {
-      info: { runId: SubagentRunId('external-run'), provider: 'acp', id: externalId, local: false },
+      info: { runId: SubagentRunId('external-run'), provider: 'acp', id: externalId, parentSessionId: childId, local: false },
       observedAt: 1_000,
     }
     const running = projectTuiWork({ ...input, remoteRuns: [run] })

@@ -14,10 +14,11 @@ describe('native TUI passive update discovery', () => {
   })
 
   it('recommends an exact external command and never crosses compatibility lines', () => {
-    expect(TUI_RUNTIME_VERSION).toBe('0.1.15-rc.1')
-    const compatible = tuiUpdateStatus('0.1.16-rc.1')
+    const suffix = TUI_RUNTIME_VERSION.slice(TUI_RUNTIME_VERSION.indexOf('-'))
+    const next = `99.0.0${suffix}`
+    const compatible = tuiUpdateStatus(next)
     expect(compatible).toMatchObject({ compatible: true, updateAvailable: true })
-    expect(compatible.command).toContain('@lingxi-ai-cn/dsh-tui@0.1.16-rc.1')
+    expect(compatible.command).toContain(`@lingxi-ai-cn/dsh-tui@${next}`)
 
     const incompatible = tuiUpdateStatus('0.2.0-alpha.1')
     expect(incompatible).toMatchObject({ compatible: false, updateAvailable: false })

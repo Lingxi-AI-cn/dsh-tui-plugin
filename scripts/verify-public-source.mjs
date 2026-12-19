@@ -3,8 +3,8 @@ import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 
 const root = resolve(import.meta.dirname, '..')
-const tuiVersion = '0.1.15-rc.1'
-const dshVersion = '0.2.2-rc.1'
+const tuiVersion = '0.1.16-rc.4'
+const dshVersion = '0.3.0-rc.4'
 const repository = 'git+https://github.com/Lingxi-AI-cn/dsh-tui-plugin.git'
 const packages = [
   'packages/boot/profile-plugin-manager',
@@ -16,11 +16,11 @@ const packages = [
   'packages/bundle/tui-app',
 ]
 const externalVersions = new Map([
-  ['@deepseek-ai/cordis', '4.1.0'],
-  ['@deepseek-ai/cordis-plugin-loader', '1.1.0'],
-  ['@deepseek-ai/cordis-plugin-include', '1.1.0'],
-  ['@deepseek-ai/schemastery', '3.19.0'],
-  ['@earendil-works/pi-ai', '^1.3.0'],
+  ['@deepseek-ai/cordis', '4.2.1'],
+  ['@deepseek-ai/cordis-plugin-loader', '1.2.1'],
+  ['@deepseek-ai/cordis-plugin-include', '1.2.1'],
+  ['@deepseek-ai/schemastery', '3.20.1'],
+  ['@earendil-works/pi-ai', '^1.9.0'],
 ])
 const violations = []
 
@@ -79,13 +79,12 @@ for (const directory of packages) {
   if ((manifest.files ?? []).some((entry) => entry.startsWith('src/') || entry.endsWith('.map'))) {
     violations.push(`${directory}: published payload includes source or source maps`)
   }
-  for (const [section, dependencies] of Object.entries({ dependencies: manifest.dependencies, peerDependencies: manifest.peerDependencies, devDependencies: manifest.devDependencies })) {
+  for (const dependencies of [manifest.dependencies, manifest.peerDependencies, manifest.devDependencies]) {
     for (const [name, spec] of Object.entries(dependencies ?? {})) {
       if (name.startsWith('@lingxi-ai-cn/dsh-') && spec !== 'workspace:*') {
         violations.push(`${directory}: ${name} must use workspace:* in public source`)
       }
-      const expected = name === '@earendil-works/pi-ai' && section === 'devDependencies'
-        ? '1.3.0' : externalVersions.get(name) ?? (name.startsWith('@deepseek-ai/') ? dshVersion : undefined)
+      const expected = externalVersions.get(name) ?? (name.startsWith('@deepseek-ai/') ? dshVersion : undefined)
       if (expected !== undefined && spec !== expected) {
         violations.push(`${directory}: ${name} must be pinned to ${expected}`)
       }

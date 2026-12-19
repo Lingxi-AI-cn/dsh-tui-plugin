@@ -112,19 +112,19 @@ The current public TUI release is deliberately pinned to the matching official H
 
 | DSH TUI | DeepSeek Harness | Node.js | Platforms |
 | --- | --- | --- | --- |
-| `0.1.15-rc.1` | exactly `0.2.2-rc.1` | `>=24.9.0` | macOS 15 and Ubuntu 24.04 CI |
+| `0.1.16-rc.4` | exactly `0.3.0-rc.4` | `^24.22.3 \|\| >=26.13.1` | macOS 15 and Ubuntu 24.04 CI |
 
 Support for a newer Harness version is added only after exact-package clean-room installation, profile composition, PTY startup/exit, and terminal-restoration verification.
 
-The TUI core version advances independently (`0.1.15` here), while the final prerelease suffix (`rc.1`) always names the compatible official Harness prerelease. This avoids presenting a TUI iteration as if it were a newer upstream DSH release.
+The TUI core version advances independently (`0.1.16` here), while the final prerelease suffix (`rc.4`) always names the compatible official Harness prerelease. This avoids presenting a TUI iteration as if it were a newer upstream DSH release.
 
 ## Install
 
 Install the exact supported official Harness, then add DSH TUI to a dedicated `tui` profile:
 
 ```sh
-npm install --global @deepseek-ai/dsh@0.2.2-rc.1
-dsh plugin --profile tui add --save-exact @lingxi-ai-cn/dsh-tui@0.1.15-rc.1
+npm install --global @deepseek-ai/dsh@0.3.0-rc.4
+dsh plugin --profile tui add --save-exact @lingxi-ai-cn/dsh-tui@0.1.16-rc.4
 dsh --profile tui
 ```
 
@@ -147,7 +147,7 @@ The canonical profile contains exactly `@deepseek-ai/dsh-base` followed by `@lin
 ```sh
 export DSH_HOME="${DSH_HOME:-$HOME/.dsh}"
 mv "$DSH_HOME/profiles/tui" "$DSH_HOME/profiles/tui.before-lingxi"
-dsh plugin --profile tui add --save-exact @lingxi-ai-cn/dsh-tui@0.1.15-rc.1
+dsh plugin --profile tui add --save-exact @lingxi-ai-cn/dsh-tui@0.1.16-rc.4
 ```
 
 Sessions and credentials live outside the profile directory. Reapply only reviewed custom patches; do not copy the old profile back wholesale.
@@ -167,7 +167,7 @@ Sessions and credentials live outside the profile directory. Reapply only review
 Install the exact TUI version that declares compatibility with the installed official Harness version:
 
 ```sh
-dsh plugin --profile tui add --save-exact @lingxi-ai-cn/dsh-tui@0.1.15-rc.1
+dsh plugin --profile tui add --save-exact @lingxi-ai-cn/dsh-tui@0.1.16-rc.4
 ```
 
 Release tags and npm versions are immutable. Do not mix package versions from different release candidates.

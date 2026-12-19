@@ -58,7 +58,7 @@ function systemPrompts(session: Session): string[] {
 
 function requestSystemPrompts(request: GenerateOptions | undefined): string[] {
   return (request?.messages ?? []).filter(message => message.role === 'system')
-    .flatMap(message => message.content.map(block => block.type === 'text' ? block.text : ''))
+    .map(message => message.content.map(block => block.type === 'text' ? block.text : '').join(''))
 }
 
 function latestRuntimeContext(session: Session): string | undefined {
@@ -205,8 +205,10 @@ describe('TUI bundle plugin', () => {
     const disposed = await ctx.systemPrompt.assemble()
     expect(disposed.sections.some(section => section.name === 'harness:source' || section.name === 'app:tui-surface')).toBe(false)
     expect(disposed.contexts).toEqual([])
-    const session = ctx.sessions.create(SessionId('disposed'))
-    expect(ctx.sessionProjections.checkpoint(session)).not.toHaveProperty('tuiHarnessSourceLegacyPrompt')
+    const data = await ctx.sessionData.create(SessionId('disposed'))
+    const session = ctx.sessions.prepare(data, { mode: 'create' })
+    onTestFinished(() => data.close())
+    expect(ctx.sessionProjections.getProjections(session).meta).not.toHaveProperty('tuiHarnessSourceLegacyPrompt')
   })
 
   it.each([false, true])('publishes consumers only after projection readiness (cancelled: %s)', async (cancelled) => {
@@ -237,17 +239,23 @@ describe('TUI bundle plugin', () => {
       const stopped = await ctx.systemPrompt.assemble()
       expect(stopped.sections.some(section => section.name === 'harness:source' || section.name === 'app:tui-surface')).toBe(false)
       expect(stopped.contexts).toEqual([])
-      const session = ctx.sessions.create(SessionId('cancelled-projection'))
-      expect(ctx.sessionProjections.checkpoint(session)).not.toHaveProperty('tuiHarnessSourceLegacyPrompt')
+      const data = await ctx.sessionData.create(SessionId('cancelled-projection'))
+      const session = ctx.sessions.prepare(data, { mode: 'create' })
+      onTestFinished(() => data.close())
+      expect(ctx.sessionProjections.getProjections(session).meta).not.toHaveProperty('tuiHarnessSourceLegacyPrompt')
       return
     }
     const ready = await ctx.systemPrompt.assemble()
     expect(ready.sections.find(section => section.name === 'harness:source')?.text).toBe(SOURCE_PROMPT)
-    const session = ctx.sessions.create(SessionId('ready-projection'))
-    expect(ctx.sessionProjections.checkpoint(session)).toHaveProperty('tuiHarnessSourceLegacyPrompt')
+    const data = await ctx.sessionData.create(SessionId('ready-projection'))
+    const session = ctx.sessions.prepare(data, { mode: 'create' })
+    onTestFinished(() => data.close())
+    expect(ctx.sessionProjections.getProjections(session).meta).toHaveProperty('tuiHarnessSourceLegacyPrompt')
     await fiber.dispose()
-    const afterDisposal = ctx.sessions.create(SessionId('after-projection-disposal'))
-    expect(ctx.sessionProjections.checkpoint(afterDisposal)).not.toHaveProperty('tuiHarnessSourceLegacyPrompt')
+    const afterData = await ctx.sessionData.create(SessionId('after-projection-disposal'))
+    const afterDisposal = ctx.sessions.prepare(afterData, { mode: 'create' })
+    onTestFinished(() => afterData.close())
+    expect(ctx.sessionProjections.getProjections(afterDisposal).meta).not.toHaveProperty('tuiHarnessSourceLegacyPrompt')
   })
 
   it.each([
@@ -282,10 +290,12 @@ describe('TUI bundle plugin', () => {
       return decision.kind === 'enter' ? { ...decision, startsRequestSeries: true } : decision
     })
     await send(resumed)
-    expect(systemPrompts(resumed.session)).toEqual([earlier, expect.stringContaining('Updated instruction.'), ''])
+    expect(systemPrompts(resumed.session)).toEqual([earlier, expect.stringContaining('Updated instruction.'), 'The earlier instructions from test:update no longer apply.'])
     await send(resumed)
     expect(systemPrompts(resumed.session)).toHaveLength(3)
-    expect(requestSystemPrompts(h.adapter.requests.at(-1))).toEqual([earlier])
+    expect(requestSystemPrompts(h.adapter.requests.at(-1))).toEqual([
+      earlier, 'Updated instruction.', 'The earlier instructions from test:update no longer apply.',
+    ])
   })
 
   it.each([

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.16-rc.4
+
+- Align the plugin and its six companion packages with official DeepSeek Harness `0.3.0-rc.4`.
+- Read session state through the updated Host projections, preserving session navigation, message feedback, and rewind behavior.
+- Align the bundled Codex adapter with the Host's pi-ai 1.9+ dependency and update the compatibility guards.
+
 ## 0.1.15-rc.1
 
 - Supports exactly official DeepSeek Harness `0.2.2-rc.1` across all seven packages, with the official pi-ai `^1.3.0` provider interface and Node.js `>=24.9.0`.

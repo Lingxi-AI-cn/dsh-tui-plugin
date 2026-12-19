@@ -52,7 +52,15 @@ export type { Context } from '@deepseek-ai/cordis'
 export type { Volatile }
 export { FsError } from '@deepseek-ai/dsh-fs'
 export type { FileSystem } from '@deepseek-ai/dsh-fs'
-export { NativeToolExecutor } from '@deepseek-ai/dsh-tool-executor-native'
+/** Block tool discovery and dispatch for this side question without replacing its preset root. */
+export function maskSideQuestionTools(ctx: HostContext): void {
+  ctx.tools.setHosts({
+    register() { throw new Error('Side questions do not register tools') },
+    include() { return () => {} },
+    get() { return undefined },
+    getAll() { return [] },
+  })
+}
 export { AttachmentError } from '@deepseek-ai/dsh-attachment'
 export type {
   EncodedImageAttachment, ImageAttachmentLimits, ImageAttachmentRef, ImageMediaType,
@@ -78,12 +86,14 @@ export type AgentPresetCompositionRow = AgentPresetComposition['rows'][number]
 export type { CommandInvocation, CommandResult } from '@deepseek-ai/dsh-commands'
 export { JobId } from '@deepseek-ai/dsh-jobs'
 export type { JobView, JobStatus } from '@deepseek-ai/dsh-jobs'
-export { expandAssistantStream, createUserMessage, errorChain, freezeMessage, normalizeApiKey, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+export { expandAssistantStream, createUserMessage, errorChain, freezeMessage, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 export type {
   ContentBlock, LlmConfigurableProvider, LlmDiscoveredModel, LlmModelDiscoveryRequest,
   StreamChunk, TokenUsage, UserMessage, TimedStreamChunk,
 } from '@deepseek-ai/dsh-llm'
-export { MessageId } from '@deepseek-ai/dsh-llm/brand'
+export { MessageId } from '@deepseek-ai/dsh-llm'
+export { normalizeApiKey } from '@deepseek-ai/dsh-credentials'
+import type {} from '@deepseek-ai/dsh-session-data'
 export { runNativeCommand } from '@deepseek-ai/dsh-native-command'
 /** TUI view joins the durable selection with the current process catalog. */
 export type PermissionSelect = import('@deepseek-ai/dsh-permission-presets').PermissionSelection & {
@@ -91,19 +101,17 @@ export type PermissionSelect = import('@deepseek-ai/dsh-permission-presets').Per
 }
 export {
   isAppendSurfaceEvent,
-} from '@deepseek-ai/dsh-session/surface'
+} from '@deepseek-ai/dsh-session'
 export {
   SESSION_FORMAT_VERSION,
-  Session,
   SessionId,
   SessionLogOffset,
+  SessionSeq,
 } from '@deepseek-ai/dsh-session'
 export type { SessionEvent, SessionHeader, SessionId as SessionIdType, TurnEndReason } from '@deepseek-ai/dsh-session'
 export type { SessionPersistence } from '@deepseek-ai/dsh-session-persistence'
 export type { TodoItem } from '@deepseek-ai/dsh-tool-todo'
-export type { SessionProjectionCache } from '@deepseek-ai/dsh-session-projection-cache'
 export type { SessionRecord } from '@deepseek-ai/dsh-session-query'
-export { queueHostSubagentPrompt } from '@deepseek-ai/dsh-subagent/internal'
 export type {
   SettingsDescriptor, SettingsNamespace, SettingsPathOp, SettingsForms,
 } from '@deepseek-ai/dsh-settings'

@@ -23,7 +23,7 @@ kind: "package-reference"
 <a id="configuration"></a>
 ## 配置
 
-本适配器适配官方 DSH `0.2.2-rc.1`，并遵循官方 provider 的 pi-ai `^1.3.0` peer 范围。`DynamicCodexProvider` 将已转换的 `TranscriptContext` 传给底层 provider，replay 规范化仍由官方 pi-ai adapter 负责；动态模型目录不修改转录数据。
+本适配器适配官方 DSH `0.3.0-rc.4`，并遵循官方 provider 的 pi-ai `^1.3.0` peer 范围。`DynamicCodexProvider` 将已转换的 `TranscriptContext` 传给底层 provider，replay 规范化仍由官方 pi-ai adapter 负责；动态模型目录不修改转录数据。
 
 ```yaml
 - id: llm-openai-codex

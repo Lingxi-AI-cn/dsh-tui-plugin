@@ -38,7 +38,7 @@ export interface TuiPresetCompositionInventory {
 export interface TuiPresetManagerSnapshot {
   readonly rows: readonly TuiPresetManagerRow[]
   readonly currentPresetId: string | undefined
-  readonly defaultPresetId: string
+  readonly defaultPresetId: string | undefined
   readonly defaultRevision: number | undefined
   readonly authorable: boolean
   readonly compositionState: 'ready' | 'unavailable' | 'error'

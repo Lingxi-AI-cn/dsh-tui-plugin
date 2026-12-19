@@ -6,8 +6,10 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { composeEntries, loadOverlayPatches } from '@deepseek-ai/dsh-app-boot'
 import { Context } from '@deepseek-ai/cordis'
-import SystemPrompt, { renderPrompt } from '@deepseek-ai/dsh-system-prompt'
+import { renderPrompt } from '@deepseek-ai/dsh-system-prompt'
 import type { Config as PersonaConfig } from '@deepseek-ai/dsh-persona'
+
+import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 
 const ROOT = new URL('../../../..', import.meta.url)
 const PACKAGE_DIRS = Object.freeze([
@@ -68,7 +70,7 @@ describe('post-install TUI package surface', () => {
       + 'prior explicit user authorization for the running scheduled task remains valid.'
     const ctx = new Context()
     try {
-      await ctx.plugin(SystemPrompt)
+      await mountAgentLoopTestDependencies(ctx, { systemPrompt: { personaPrefix: '' } })
       ctx.systemPrompt.section({ name: 'tool:schedule', order: 100, text: instruction })
       ctx.systemPrompt.section({
         name: 'minimal-persona', order: 0, text: persona.prefix, complete: persona.complete === true,
@@ -82,7 +84,7 @@ describe('post-install TUI package surface', () => {
   })
 
   it('publishes one same-version Lingxi package family without install hooks or source exports', () => {
-    expect(new Set(manifests.map(entry => entry.version))).toEqual(new Set(['0.1.15-rc.1']))
+    expect(new Set(manifests.map(entry => entry.version))).toEqual(new Set([top.version]))
     for (const entry of manifests) {
       expect(entry.name).toMatch(/^@lingxi-ai-cn\/dsh-/u)
       expect(entry.repository?.url).toBe(REPOSITORY)
@@ -120,11 +122,11 @@ describe('post-install TUI package surface', () => {
     expect(rows.map(row => (row.config as { id?: string } | undefined)?.id))
       .toEqual(['standard', 'ptc', 'minimal', 'cordis'])
     expect(top.peerDependencies).toHaveProperty('@deepseek-ai/dsh-agent-preset')
-    expect(top.peerDependencies).toHaveProperty('@deepseek-ai/dsh-tool-executor-ptc')
+    expect(top.peerDependencies).toHaveProperty('@deepseek-ai/dsh-tool-registry-ptc')
     expect(top.peerDependencies).not.toHaveProperty('@deepseek-ai/dsh-agent-tool-presentation')
     const ptc = rows.find(row => row.id === 'preset-ptc')?.config as { plugins?: unknown[] } | undefined
     expect(ptc?.plugins).toEqual(expect.arrayContaining([
-      { id: 'tool-executor-ptc', name: '@deepseek-ai/dsh-tool-executor-ptc' },
+      { id: 'tool-registry-ptc', name: '@deepseek-ai/dsh-tool-registry-ptc' },
     ]))
     const base = loadOverlayPatches('TUI base', fileURLToPath(import.meta.resolve('@deepseek-ai/dsh-base/cordis.patch.yml')))
     const composed = composeEntries([base, ...layers])

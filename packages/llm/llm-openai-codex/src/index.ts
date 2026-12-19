@@ -55,6 +55,8 @@ export const DEFAULT_MAX_REQUEST_IMAGE_BYTES = 20 * 1024 * 1024
 const DEFAULT_MAX_REQUEST_IMAGES = 50
 /** Default count-overflow offload step aligned with the official pi-ai owner. */
 const DEFAULT_IMAGE_OFFLOAD_COUNT_QUANTUM = 10
+/** Fixed divisor for the rc.4 request-byte budget. */
+const DEFAULT_REQUEST_IMAGE_BUDGET_COUNT = 20
 /** Provider request-version pixel budget aligned with the official pi-ai owner. */
 export const DEFAULT_REQUEST_IMAGE_PIXEL_BUDGET = 2048 * 2048
 /** Raw request-version byte target aligned with the official pi-ai owner. */
@@ -284,7 +286,8 @@ export class OpenAICodexAdapter extends PiAiAdapter {
       maxRequestImages: spec.maxRequestImages,
       imageOffloadCountQuantum: spec.imageOffloadCountQuantum,
       requestImagePixelBudget: DEFAULT_REQUEST_IMAGE_PIXEL_BUDGET,
-      requestImageMaxBytes: DEFAULT_REQUEST_IMAGE_MAX_BYTES,
+      requestImageBudgetCount: DEFAULT_REQUEST_IMAGE_BUDGET_COUNT,
+      maxImageBytes: DEFAULT_REQUEST_IMAGE_MAX_BYTES,
       retryPolicy: resolveRetryPolicy(undefined, 'llm-openai-codex.retryPolicy'),
       configuredMaxTokens: new Map(),
       modelErrors: new Map(),
@@ -296,9 +299,9 @@ export class OpenAICodexAdapter extends PiAiAdapter {
       () => credentials.read(OPENAI_CODEX_PROVIDER),
       async (signal) => {
         await credentials.modify(OPENAI_CODEX_PROVIDER, async (current) => {
-          if (current?.type !== 'oauth') throw new LlmError('OpenAI Codex is not signed in', 'AUTH_REQUIRED')
+          if (current?.type !== 'oauth') throw new LlmError('OpenAI Codex is not signed in', 'ACCOUNT_SIGN_IN_REQUIRED')
           const oauth = provider.auth.oauth
-          if (oauth === undefined) throw new LlmError('OpenAI Codex OAuth implementation is unavailable', 'AUTH_UNSUPPORTED')
+          if (oauth === undefined) throw new LlmError('OpenAI Codex OAuth implementation is unavailable', 'UNSUPPORTED_OPTION')
           return oauth.refresh(current, signal ?? new AbortController().signal)
         }, signal === undefined ? undefined : { signal })
       },
@@ -326,7 +329,7 @@ export class OpenAICodexAdapter extends PiAiAdapter {
 
   async login(provider: string, method: string, interaction: OpenAICodexAuthenticationInteraction): Promise<void> {
     if (provider !== LINGXI_OPENAI_CODEX_PROVIDER || method !== 'oauth') {
-      throw new LlmError(`provider "${provider}" offers no authentication method "${method}"`, 'AUTH_UNSUPPORTED')
+      throw new LlmError(`provider "${provider}" offers no authentication method "${method}"`, 'UNSUPPORTED_OPTION')
     }
     await this.collection.login(OPENAI_CODEX_PROVIDER, 'oauth', piInteraction(interaction))
     await this.catalog.refresh(true, interaction.signal)
@@ -346,7 +349,7 @@ export class OpenAICodexAdapter extends PiAiAdapter {
 
   async logout(provider: string): Promise<void> {
     if (provider !== LINGXI_OPENAI_CODEX_PROVIDER) {
-      throw new LlmError(`provider "${provider}" offers no persisted authentication`, 'AUTH_UNSUPPORTED')
+      throw new LlmError(`provider "${provider}" offers no persisted authentication`, 'UNSUPPORTED_OPTION')
     }
     await this.collection.logout(OPENAI_CODEX_PROVIDER)
   }
@@ -491,7 +494,7 @@ export function installOpenAICodexRc8AuthenticationBridge(
     if (provider !== LINGXI_OPENAI_CODEX_PROVIDER) {
       return Promise.reject(new LlmError(
         `provider "${provider}" offers no interactive authentication`,
-        'AUTH_UNSUPPORTED',
+        'UNSUPPORTED_OPTION',
       ))
     }
     return adapter.login(provider, method, interaction)
@@ -500,7 +503,7 @@ export function installOpenAICodexRc8AuthenticationBridge(
     if (provider !== LINGXI_OPENAI_CODEX_PROVIDER) {
       return Promise.reject(new LlmError(
         `provider "${provider}" offers no persisted authentication`,
-        'AUTH_UNSUPPORTED',
+        'UNSUPPORTED_OPTION',
       ))
     }
     return adapter.logout(provider)

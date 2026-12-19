@@ -43,6 +43,7 @@ function workspace(overrides: Partial<TuiWorkspace> = {}): TuiWorkspace {
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-02T00:00:00.000Z',
     sessionIds: [SessionId('a')],
+    getSessionHeaders: () => [],
     setTitle: async () => {},
     attachSession: async () => {},
     insertSessionBefore: async () => {},

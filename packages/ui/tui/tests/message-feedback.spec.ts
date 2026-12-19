@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MessageId } from '@deepseek-ai/dsh-llm/brand'
+import { MessageId } from '@deepseek-ai/dsh-llm'
 import { createAssistantMessage } from '@deepseek-ai/dsh-llm'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
@@ -45,15 +45,6 @@ describe('native TUI Message Feedback', () => {
     expect(snapshot.items).toHaveLength(2)
     expect(snapshot.items[0]?.rating).toBe('positive')
     expect(snapshot.items[1]?.note).toBe('too verbose')
-  })
-
-  it('projects a rejected list result as empty', () => {
-    const result: MessageFeedbackListResult = {
-      ok: false,
-      error: { code: 'session-not-found', sessionId },
-    }
-    const snapshot = projectMessageFeedback(sessionId, result)
-    expect(snapshot.items).toHaveLength(0)
   })
 
   it('finds feedback for a specific message', () => {
@@ -131,12 +122,12 @@ describe('native TUI Message Feedback', () => {
   it('processes a failed delete result', () => {
     const result: MessageFeedbackDeleteResult = {
       ok: false,
-      error: { code: 'session-not-found', sessionId },
+      error: { code: 'version-conflict', current: null },
     }
     const state = processDeleteResult(result, sessionId, msgA)
     expect(state.status).toBe('error')
     if (state.status !== 'error') throw new Error('expected error state')
-    expect(state.errorCode).toBe('session-not-found')
+    expect(state.errorCode).toBe('version-conflict')
   })
 
   it('keeps feedback snapshots and mutations scoped to their owning Session', () => {

@@ -57,7 +57,6 @@ export function projectMessageFeedback(
   sessionId: SessionId,
   result: MessageFeedbackListResult,
 ): TuiMessageFeedbackSnapshot {
-  if (!result.ok) return { sessionId, items: [] }
   return {
     sessionId,
     items: result.value.items.map(item => ({
